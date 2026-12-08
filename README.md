@@ -1,14 +1,14 @@
-# recall
+# agent-session-hub
 
 **Unified session hub for AI coding agents** — search, resume, and hand off conversations across Claude Code, OpenCode, and Codex from a single CLI.
 
-![recall demo](https://raw.githubusercontent.com/pangliuxin/recall/main/assets/demo.png)
+![agent-session-hub demo](https://raw.githubusercontent.com/pangliuxin/agent-session-hub/main/assets/demo.png)
 
 ## The problem
 
 When you run multiple AI agents (Claude Code, OpenCode, Codex) in parallel across projects and machines, your sessions scatter across incompatible formats and locations. Finding "what did I do last week on the k8s RBAC thing?" means hunting through four different history stores. Resuming a session in a different agent means starting from zero.
 
-**recall** fixes that:
+**agent-session-hub** fixes that:
 
 - **Unified index** — all sessions from all agents, full-text searchable
 - **One-command resume** — search by keyword, pick from a ranked list, the right agent launches with full context
@@ -27,12 +27,12 @@ When you run multiple AI agents (Claude Code, OpenCode, Codex) in parallel acros
 ## Install
 
 ```bash
-git clone https://github.com/pangliuxin/recall ~/.local/share/recall
-cd ~/.local/share/recall
+git clone https://github.com/pangliuxin/agent-session-hub ~/.local/share/agent-session-hub
+cd ~/.local/share/agent-session-hub
 pip install zstandard   # for Codex .zst decompression
 
 # add CLI to PATH
-ln -sf ~/.local/share/recall/hub.py ~/.local/bin/hub
+ln -sf ~/.local/share/agent-session-hub/hub.py ~/.local/bin/hub
 chmod +x ~/.local/bin/hub
 
 # build initial index
@@ -91,7 +91,7 @@ If you use [Herdr](https://herdr.dev), sessions index automatically whenever a l
 
 ```bash
 # start the event daemon (keep-alive background terminal)
-hc run --bg --keep ~/.local/share/recall/hub-event-daemon.sh
+hc run --bg --keep ~/.local/share/agent-session-hub/hub-event-daemon.sh
 
 # check it's running
 hc ls --all
@@ -110,7 +110,7 @@ Herdr hot-reloads it immediately. The panel appears in the sidebar with:
 
 - **Secrets are redacted before indexing** — patterns matching `LTAI…` (Alibaba Cloud), `AKIA…` (AWS), `sk-…` (OpenAI), and `password=/token=` key-value pairs are replaced with `[REDACTED]` in the index. Original session files are never modified.
 - `index.sqlite` contains full session text. Keep it on an encrypted volume (FileVault on macOS: `fdesetup status`).
-- Set `chmod 700 ~/.local/share/recall` to restrict access.
+- Set `chmod 700 ~/.local/share/agent-session-hub` to restrict access.
 
 ## Architecture
 

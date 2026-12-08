@@ -4,7 +4,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { agents, run, exec, home } from "herdr";
 
 const PYTHON = "python3";
-const HUB_PY = `${home()}/.local/share/recall/hub.py`;
+const HUB_PY = `${home()}/.local/share/agent-session-hub/hub.py`;
 
 const STATUS_COLOR = {
   working: "#f59e0b",

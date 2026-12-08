@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-agent-hub CLI — 搜索/查看/汇总所有 agent 会话
+agent-session-hub CLI — 搜索/查看/汇总所有 agent 会话
 用法:
   hub search <关键词>           全文搜索所有会话
   hub list [--source claude|codex] [--project <名称>]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-agent-hub indexer — 扫描 Claude Code / Codex 会话文件，建 SQLite FTS 索引
+agent-session-hub indexer — 扫描 Claude Code / Codex 会话文件，建 SQLite FTS 索引
 用法: python3 indexer.py [--rebuild]
 """
 import os, json, sqlite3, re, glob, hashlib
