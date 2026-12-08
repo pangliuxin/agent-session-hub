@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+handoff_*.md
+ctx_*.md
+.DS_Store
+herdr-mod-hub-panel/gpui-kit.d.ts
+herdr-mod-hub-panel/jsconfig.json
