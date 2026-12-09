@@ -2,6 +2,8 @@
 
 **Unified session hub for AI coding agents** — search, resume, and hand off conversations across Claude Code, OpenCode, and Codex from a single CLI.
 
+English | [中文文档](./README.zh-CN.md)
+
 ![agent-session-hub demo](https://raw.githubusercontent.com/pangliuxin/agent-session-hub/main/assets/demo.png)
 
 ## The problem
@@ -84,6 +86,23 @@ hub search "kube*"             # prefix match
 hub search "\"同城多活\""       # exact phrase
 hub search "密钥 NOT 证书"      # NOT
 ```
+
+Hyphenated keywords (`wink-deploy`) are handled automatically — bare hyphens are treated as word separators so they never trigger FTS5 column-subtraction errors. If you write an explicit FTS5 expression (with `OR` / `NOT` / `*` / quotes), it is passed through untouched.
+
+## Troubleshooting
+
+- **`索引库不存在`** — run `hub index` first.
+- **Search misses recent sessions** — the event daemon may not be running; run `hub index`, or start the daemon (see below). Incremental indexing only picks up files whose mtime changed, so `--rebuild` forces a full rescan if something looks stale.
+- **`sqlite3.OperationalError: no such column`** — you hit an old version that passed hyphenated keywords straight to FTS5; pull the latest `hub.py`.
+- **Codex sessions missing** — `pip install zstandard` and re-run `hub index --rebuild`.
+- **Mod panel doesn't appear** — check the panel is in `~/.config/herdr-app/mods/hub-panel/` and the sidebar layout lists it; Herdr hot-reloads on file change.
+
+## Roadmap
+
+- [ ] Cursor / Gemini CLI session support
+- [ ] Cross-machine index sync
+- [ ] Interactive handoff wizard
+- [ ] Web UI
 
 ## Event-driven indexing with Herdr
 
