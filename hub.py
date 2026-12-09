@@ -21,6 +21,14 @@ HC      = Path.home() / ".local/bin/hc"
 
 TERM_WIDTH = shutil.get_terminal_size().columns
 
+def sanitize_fts(q: str) -> str:
+    """把裸查询（无 FTS5 特殊语法）中的连字符替换为空格，避免 SQLite 把它解析成列减法。
+    含 OR/NOT/*/引号/括号时视为用户手写的 FTS5 表达式，原样返回。"""
+    if any(c in q for c in ('"', '*', '(', ')')) or \
+       any(kw in q.upper().split() for kw in ("OR", "NOT", "AND")):
+        return q
+    return q.replace("-", " ")
+
 def db():
     if not DB_PATH.exists():
         print("⚠ 索引库不存在，先运行: hub index")
@@ -53,7 +61,7 @@ def cmd_search(args):
         WHERE messages_fts MATCH ?
         ORDER BY m.ts DESC
         LIMIT 40
-    """, (query,)).fetchall()
+    """, (sanitize_fts(query),)).fetchall()
 
     if not rows:
         print(f"未找到包含「{query}」的记录"); return
@@ -244,7 +252,7 @@ def cmd_resume(args):
             JOIN sessions s ON s.id = m.session_id
             WHERE messages_fts MATCH ? AND s.project != 'subagents'
             ORDER BY s.updated_at DESC LIMIT 10
-        """, (query,)).fetchall()
+        """, (sanitize_fts(query),)).fetchall()
         if not hits:
             print(f"未找到包含「{query}」的会话"); return
         if len(hits) == 1:
@@ -309,6 +317,14 @@ def cmd_resume(args):
         print(f"▶ 启动: opencode --session {sid[:8]}…\n")
         if sys.stdout.isatty():
             os.execvp("opencode", launch_cmd)
+        else:
+            print(" ".join(launch_cmd))
+
+    elif source == "antigravity":
+        launch_cmd = ["agy", "--conversation", sid]
+        print(f"▶ 启动: agy --conversation {sid[:8]}…\n")
+        if sys.stdout.isatty():
+            os.execvp("agy", launch_cmd)
         else:
             print(" ".join(launch_cmd))
 
@@ -396,8 +412,8 @@ def cmd_handoff(args):
     hub handoff <关键词或id> <claude|opencode>
     把任意来源的会话导出为上下文文件，交给目标 agent 继续工作。
     """
-    if len(args) < 2 or args[-1] not in ("claude", "opencode"):
-        print("用法: hub handoff <关键词或session-id前缀> <claude|opencode>")
+    if len(args) < 2 or args[-1] not in ("claude", "opencode", "antigravity"):
+        print("用法: hub handoff <关键词或session-id前缀> <claude|opencode|antigravity>")
         print("  例: hub handoff ses_db06 claude     # opencode 会话 → claude 继续")
         print("  例: hub handoff 4f71898e opencode   # claude 会话 → opencode 继续")
         return
@@ -418,7 +434,7 @@ def cmd_handoff(args):
             JOIN sessions s ON s.id = m.session_id
             WHERE messages_fts MATCH ? AND s.project != 'subagents'
             ORDER BY s.updated_at DESC LIMIT 10
-        """, (query,)).fetchall()
+        """, (sanitize_fts(query),)).fetchall()
         if not hits:
             print(f"未找到包含「{query}」的会话"); return
         if len(hits) == 1:
@@ -512,6 +528,14 @@ def cmd_handoff(args):
             os.execvp("opencode", launch)
         else:
             print(f"opencode --session handoff-{sid[:8]} \"{prompt[:60]}…\"")
+
+    elif target == "antigravity":
+        launch = ["agy", "-p", prompt]
+        print(f"▶ 启动 antigravity 并加载上下文…\n")
+        if sys.stdout.isatty():
+            os.execvp("agy", launch)
+        else:
+            print(f"agy -p \"{prompt[:60]}…\"")
 
 # ── index ─────────────────────────────────────────────────────
 def cmd_index(args):

@@ -23,6 +23,7 @@
 | Claude Code | `~/.claude/projects/**/*.jsonl` | `claude --resume <id>` |
 | OpenCode | `~/.local/share/opencode/opencode.db` | `opencode --session <id>` |
 | Codex | `~/.codex/sessions/**/*.jsonl.zst` | `codex resume <id>` |
+| Antigravity (Gemini) | `~/.gemini/antigravity-cli/conversation_summaries.db` | `agy --conversation <id>` |
 
 ## 安装
 

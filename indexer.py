@@ -14,6 +14,7 @@ HOME      = Path.home()
 CLAUDE_SESSIONS = HOME / ".claude/projects"
 CODEX_SESSIONS  = HOME / ".codex/sessions"
 OPENCODE_DB     = HOME / ".local/share/opencode/opencode.db"
+ANTIGRAVITY_DB  = HOME / ".gemini/antigravity-cli/conversation_summaries.db"
 HERDR_LOG       = HOME / ".config/herdr/herdr-server.log"
 
 REDACT = re.compile(
@@ -298,6 +299,138 @@ def index_opencode(conn):
     return total_s, total_m
 
 
+def _ts_to_iso(v) -> str:
+    """Antigravity 时间戳有两种：纳秒整数（FTS 分块）和 ISO 文本（summary 表）"""
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if not s or s in ("0", "-1"):
+        return ""
+    try:
+        if re.fullmatch(r"\d{15,}", s):          # 纳秒（Unix 纪元）
+            return datetime.fromtimestamp(int(s) / 1e9).isoformat()
+        if re.fullmatch(r"\d{10,14}", s):        # 秒 / 毫秒
+            return datetime.fromtimestamp(int(s) / (1000 if len(s) >= 13 else 1)).isoformat()
+    except (ValueError, OSError, OverflowError):
+        return ""
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone().isoformat()
+    except ValueError:
+        return s[:19].replace(" ", "T")
+
+def _split_steps(body, offsets_blob):
+    """把 user_body/agent_body 按字节偏移切成单条消息。
+    offsets_blob 解码后是 '[[step_idx, byte_offset], ...]'"""
+    if not body:
+        return []
+    if not offsets_blob:
+        return [body]
+    try:
+        raw = offsets_blob.decode("utf-8") if isinstance(offsets_blob, (bytes, bytearray)) else str(offsets_blob)
+        pairs = json.loads(raw)
+        offs = sorted(int(p[1]) for p in pairs)
+    except Exception:
+        return [body]
+    data = body.encode("utf-8")
+    out = []
+    for i, start in enumerate(offs):
+        end = offs[i + 1] if i + 1 < len(offs) else len(data)
+        seg = data[start:end].decode("utf-8", errors="ignore")
+        if seg.strip():
+            out.append(seg)
+    return out or [body]
+
+def index_antigravity(conn):
+    """从 Antigravity CLI 的 conversation_summaries.db 索引会话"""
+    if not ANTIGRAVITY_DB.exists():
+        return 0, 0
+    try:
+        src = sqlite3.connect(str(ANTIGRAVITY_DB))
+        src.row_factory = sqlite3.Row
+    except Exception as e:
+        print(f"  ⚠ antigravity DB 打开失败: {e}")
+        return 0, 0
+
+    try:
+        rows = src.execute("""
+            SELECT conversation_id, title, step_count, last_modified_time,
+                   last_user_input_time, workspace_uris, nesting_depth, agent_name
+            FROM conversation_summaries
+        """).fetchall()
+    except sqlite3.Error as e:
+        print(f"  ⚠ antigravity 表读取失败: {e}")
+        src.close()
+        return 0, 0
+
+    total_s = total_m = 0
+    for r in rows:
+        sid     = r["conversation_id"]
+        updated = _ts_to_iso(r["last_modified_time"])
+        started = _ts_to_iso(r["last_user_input_time"]) or updated
+
+        # 增量检测
+        row = conn.execute("SELECT updated_at FROM sessions WHERE id=?", (sid,)).fetchone()
+        if row and row[0] == updated:
+            continue
+
+        # workspace → 项目名
+        ws = ""
+        try:
+            uris = json.loads(r["workspace_uris"] or "[]")
+            if uris:
+                ws = str(uris[0]).replace("file://", "")
+        except Exception:
+            pass
+        title   = (r["title"] or "").strip() or sid[:8]
+        nested  = (r["nesting_depth"] or 0) > 0
+        project = "subagents" if nested else f"antigravity/{Path(ws).name if ws else title[:30]}"
+
+        # 拉 FTS 分块，切成单条消息
+        try:
+            chunks = src.execute("""
+                SELECT user_body, agent_body, user_step_byte_offsets,
+                       agent_step_byte_offsets, last_modified_time
+                FROM conversations_fts
+                WHERE conversation_id=?
+                ORDER BY chunk_index
+            """, (sid,)).fetchall()
+        except sqlite3.Error:
+            chunks = []
+
+        msgs = []
+        for c in chunks:
+            ts = _ts_to_iso(c["last_modified_time"]) or updated
+            for seg in _split_steps(c["user_body"], c["user_step_byte_offsets"]):
+                msgs.append((sid, ts, "user", redact(seg)))
+            for seg in _split_steps(c["agent_body"], c["agent_step_byte_offsets"]):
+                msgs.append((sid, ts, "assistant", redact(seg)))
+
+        conn.execute("""
+            INSERT OR REPLACE INTO sessions(id,source,project,started_at,updated_at,file_path,msg_count)
+            VALUES (?,?,?,?,?,?,?)
+        """, (sid, "antigravity", project, started, updated, str(ANTIGRAVITY_DB), len(msgs)))
+
+        # 重新索引时先清掉该会话旧消息，避免时间戳修正后留下重复
+        conn.execute("DELETE FROM messages WHERE session_id=?", (sid,))
+
+        for i, (session_id, ts, role, text) in enumerate(msgs):
+            mid = hashlib.md5(f"{session_id}{i}{role}{text[:40]}".encode()).hexdigest()
+            try:
+                conn.execute(
+                    "INSERT OR IGNORE INTO messages(id,session_id,ts,role,text) VALUES(?,?,?,?,?)",
+                    (mid, session_id, ts, role, text)
+                )
+            except Exception:
+                pass
+
+        conn.commit()
+        if msgs:
+            print(f"  ✓ {title[:40]}  ({len(msgs)} 条消息)")
+            total_s += 1; total_m += len(msgs)
+
+    src.close()
+    return total_s, total_m
+
 def run_index(rebuild=False):
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA journal_mode=WAL")
@@ -327,6 +460,11 @@ def run_index(rebuild=False):
     print("📂 索引 OpenCode 会话...")
     oc_s, oc_m = index_opencode(conn)
     total_sessions += oc_s; total_msgs += oc_m
+
+    # Antigravity
+    print("📂 索引 Antigravity 会话...")
+    ag_s, ag_m = index_antigravity(conn)
+    total_sessions += ag_s; total_msgs += ag_m
 
     conn.execute("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
     conn.commit()

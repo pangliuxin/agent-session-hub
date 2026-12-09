@@ -25,6 +25,7 @@ When you run multiple AI agents (Claude Code, OpenCode, Codex) in parallel acros
 | Claude Code | `~/.claude/projects/**/*.jsonl` | `claude --resume <id>` |
 | OpenCode | `~/.local/share/opencode/opencode.db` | `opencode --session <id>` |
 | Codex | `~/.codex/sessions/**/*.jsonl.zst` | `codex resume <id>` |
+| Antigravity (Gemini) | `~/.gemini/antigravity-cli/conversation_summaries.db` | `agy --conversation <id>` |
 
 ## Install
 
@@ -66,6 +67,7 @@ hub resume 4f71898e        # direct by id prefix
 # cross-agent handoff (long sessions get LLM-compressed summary)
 hub handoff k8s rbac opencode    # claude session → opencode
 hub handoff ses_db06 claude      # opencode session → claude
+hub handoff 95bbdf5d antigravity # any session → Antigravity
 
 # live agent status (via Herdr)
 hub live
